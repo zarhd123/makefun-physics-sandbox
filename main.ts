@@ -86,6 +86,17 @@ function validateShots() {
 
 validateShots();
 
+// The entry's own papers: an OSI-approved LICENSE and the owner's wallet must be
+// committed beside the game, or the submission is refused upstream — fail here,
+// loudly, instead of after the upload.
+for (const required of ['LICENSE', '.makefun/owner.json']) {
+  if (!existsSync(join(here, required))) throw new Error(`${required} is missing from the repository root`);
+}
+const owner = JSON.parse(readFileSync(join(here, '.makefun/owner.json'), 'utf8'));
+if (typeof owner.wallet !== 'string' || owner.wallet.length < 32) {
+  throw new Error('.makefun/owner.json holds no wallet address');
+}
+
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
 mkdirSync(join(out, 'screenshots'), { recursive: true });
@@ -97,13 +108,35 @@ if (existsSync(join(here, 'screenshots'))) {
 // bytes; the others refuse an entry the scorer would refuse (more than 4
 // screenshots or one over 256 KiB; more than 993 files in game/ or 48 MiB of
 // game files, in all, or a path under game/ over 1000 bytes).
-writeFileSync(
-  join(out, 'dossier.json'),
-  buildDossier(out, {
-    text_max_bytes: 163840,
-    screenshots: { max: 4, max_bytes: 262144 },
-    game_max_files: 993,
-    game_max_bytes: 50331648,
-    game_path_max_bytes: 1000,
-  }),
+const dossier = buildDossier(out, {
+  text_max_bytes: 163840,
+  screenshots: { max: 4, max_bytes: 262144 },
+  game_max_files: 993,
+  game_max_bytes: 50331648,
+  game_path_max_bytes: 1000,
+});
+writeFileSync(join(out, 'dossier.json'), dossier);
+
+// A short report on what was handed in, so a local run shows the entry's shape.
+const gameFiles = [];
+(function walk(dir, rel) {
+  for (const name of readdirSync(dir)) {
+    const path = join(dir, name);
+    const target = rel === '' ? name : `${rel}/${name}`;
+    if (statSync(path).isDirectory()) walk(path, target);
+    else gameFiles.push({ path: target, bytes: statSync(path).size });
+  }
+})(join(out, 'game'), '');
+const shotRows = readdirSync(join(out, 'screenshots'))
+  .filter((n) => !n.startsWith('.'))
+  .sort()
+  .map((n) => `${n} (${(statSync(join(out, 'screenshots', n)).size / 1024).toFixed(1)} KiB)`);
+console.log(
+  [
+    'Tumbleworks entry written:',
+    `  game/: ${gameFiles.length} files, ${(gameFiles.reduce((s, f) => s + f.bytes, 0) / 1024).toFixed(1)} KiB`,
+    `  screenshots/: ${shotRows.join(', ')}`,
+    `  dossier.json: ${(Buffer.byteLength(dossier) / 1024).toFixed(1)} KiB`,
+    `  owner wallet: ${owner.wallet}`,
+  ].join('\n'),
 );
