@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tumbleworks — Physics Sandbox</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #20242e; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  #stage { position: fixed; inset: 0; display: flex; flex-direction: column; }
+  #topbar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: #171a21; color: #f2f0e9; border-bottom: 2px solid #39415a; flex: none; }
+  #topbar h1 { font-size: 20px; margin: 0 8px 0 0; letter-spacing: 1px; color: #ffb703; }
+  #topbar h1 span { color: #f2f0e9; font-weight: 400; font-size: 13px; letter-spacing: 0; }
+  .tab { background: #232833; color: #9aa3b2; border: 2px solid #39415a; border-radius: 8px; padding: 7px 14px; font-size: 14px; font-weight: 700; cursor: pointer; }
+  .tab.active { background: #ffb703; color: #171a21; border-color: #ffb703; }
+  #hud { margin-left: auto; display: flex; gap: 16px; font-size: 14px; align-items: center; }
+  #hud b { color: #ffb703; }
+  #hud .goal { color: #57cc99; font-weight: 700; }
+  #main { display: flex; flex: 1; min-height: 0; }
+  #toolbar { width: 204px; flex: none; background: #232833; border-right: 2px solid #39415a; padding: 10px; overflow-y: auto; color: #f2f0e9; }
+  #toolbar h2 { font-size: 12px; letter-spacing: 2px; color: #9aa3b2; margin: 4px 0 8px; }
+  .tool { display: flex; align-items: center; gap: 10px; width: 100%; background: #2b3242; color: #f2f0e9; border: 2px solid #39415a; border-radius: 8px; padding: 8px 10px; margin-bottom: 6px; font-size: 14px; font-weight: 600; cursor: pointer; text-align: left; }
+  .tool .swatch { width: 26px; height: 26px; flex: none; border-radius: 5px; border: 2px solid rgba(0,0,0,.35); }
+  .tool .count { margin-left: auto; font-size: 12px; color: #9aa3b2; }
+  .tool.active { border-color: #ffb703; background: #3a2f10; }
+  .tool:disabled { opacity: .45; cursor: default; }
+  .tool small { display: block; font-weight: 400; font-size: 11px; color: #9aa3b2; }
+  .actions { margin-top: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .actions button { background: #2ec4b6; color: #06281f; border: none; border-radius: 8px; padding: 9px 6px; font-size: 13px; font-weight: 800; cursor: pointer; }
+  .actions button.warn { background: #ef476f; color: #fff; }
+  .actions button.ghost { background: #39415a; color: #f2f0e9; }
+  #toolbar .hint { font-size: 12px; color: #9aa3b2; line-height: 1.55; margin-top: 12px; }
+  #toolbar .hint b { color: #f2f0e9; }
+  #wrap { flex: 1; position: relative; min-width: 0; }
+  #game { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #message { position: absolute; left: 12px; top: 10px; background: rgba(17,20,27,.85); color: #f2f0e9; padding: 8px 12px; border-radius: 8px; font-size: 13px; pointer-events: none; max-width: 70%; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <header id="topbar">
+    <h1>TUMBLEWORKS <span>physics sandbox</span></h1>
+    <button class="tab active" data-mode="free">Free Play</button>
+    <button class="tab" data-mode="bridge">Bridge Run</button>
+    <button class="tab" data-mode="knock">Knockdown</button>
+    <div id="hud">
+      <span>Score <b id="hud-score">0</b></span>
+      <span>Parts <b id="hud-parts">0</b></span>
+      <span id="hud-goal" class="goal"></span>
+    </div>
+  </header>
+  <div id="main">
+    <aside id="toolbar">
+      <h2>BUILD / SPAWN</h2>
+      <button class="tool active" data-tool="move"><span class="swatch" style="background:#80ed99"></span><span>Grab / Move<small>drag parts, throw them</small></span></button>
+      <button class="tool" data-tool="block"><span class="swatch" style="background:#b07a3e"></span><span>Wood Block<small>64 × 64 · stacks</small></span><span class="count" data-count="block"></span></button>
+      <button class="tool" data-tool="plank"><span class="swatch" style="background:#c98f4a"></span><span>Plank<small>150 × 18 · bridges</small></span><span class="count" data-count="plank"></span></button>
+      <button class="tool" data-tool="ball"><span class="swatch" style="background:#8d99ae"></span><span>Steel Ball<small>heavy · rolls</small></span><span class="count" data-count="ball"></span></button>
+      <button class="tool" data-tool="wheel"><span class="swatch" style="background:#2b2d42"></span><span>Wheel<small>motorised · drive ← →</small></span><span class="count" data-count="wheel"></span></button>
+      <button class="tool" data-tool="spring"><span class="swatch" style="background:#e63946"></span><span>Spring<small>drag between two points</small></span><span class="count" data-count="spring"></span></button>
+      <button class="tool" data-tool="rope"><span class="swatch" style="background:#d9c27a"></span><span>Rope<small>drag between two points</small></span><span class="count" data-count="rope"></span></button>
+      <button class="tool" data-tool="pin"><span class="swatch" style="background:#ef476f"></span><span>Pin / Nail<small>nail a part down</small></span></button>
+      <button class="tool" data-tool="erase"><span class="swatch" style="background:#adb5bd"></span><span>Eraser<small>click a part to remove</small></span></button>
+      <div class="actions">
+        <button id="btn-run" class="ghost">▶ Run Ball</button>
+        <button id="btn-quake" class="warn">Quake</button>
+        <button id="btn-gravity" class="ghost">Gravity: On</button>
+        <button id="btn-clear" class="ghost">Clear</button>
+        <button id="btn-reset" class="ghost">Reset</button>
+        <button id="btn-sound" class="ghost">Sound: On</button>
+      </div>
+      <p class="hint"><b>R</b> rotate · <b>G</b> grid snap · <b>Q</b> quake<br><b>← →</b> drive wheels · <b>Space</b> pause<br>Place parts with the mouse. Springs and ropes stretch — and snap.</p>
+    </aside>
+    <div id="wrap">
+      <canvas id="game" aria-label="Tumbleworks physics sandbox: build structures from blocks, planks, wheels, springs and ropes"></canvas>
+      <div id="message"></div>
+    </div>
+  </div>
+</div>
+<p id="status" role="status" aria-live="polite"></p>
+<script>window.addEventListener('error', (e) => { window.__shotError = String(e.message || e.error); });</script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
